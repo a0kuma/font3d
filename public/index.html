@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChenYuluoyan Thin + WebGL particles</title>
+  <style>
+    :root {
+      --bg: #0d0f1a;
+      --card: rgba(255, 255, 255, 0.08);
+      --accent: #4de1c7;
+      --text: #e9ecf2;
+      --muted: #9ba3b4;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Space Grotesk", "Manrope", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(77, 225, 199, 0.08), transparent 20%),
+                  radial-gradient(circle at 80% 0%, rgba(118, 93, 255, 0.12), transparent 25%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 40px 22px 60px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .shell {
+      width: min(1200px, 100%);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 22px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 0.03em;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    input[type="range"],
+    input[type="color"] {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      padding: 12px 14px;
+      font-size: 16px;
+    }
+
+    input[type="range"] {
+      padding: 0;
+      accent-color: var(--accent);
+      height: 32px;
+    }
+
+    input[type="color"] {
+      padding: 6px;
+      height: 44px;
+      background: transparent;
+    }
+
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .control-row--split {
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      align-items: center;
+    }
+
+    .hint {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    #webgl-card {
+      display: grid;
+      gap: 12px;
+    }
+
+    #webgl {
+      width: 100%;
+      height: 360px;
+      display: block;
+      border-radius: 12px;
+      background: radial-gradient(circle at 40% 30%, rgba(77, 225, 199, 0.12), transparent 38%),
+                  radial-gradient(circle at 70% 70%, rgba(118, 93, 255, 0.12), transparent 42%),
+                  #05060c;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    #status {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 6px 0 0;
+    }
+
+    #point-count {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(77, 225, 199, 0.12);
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+  </style>
+  <script src="https://unpkg.com/opentype.js@latest/dist/opentype.min.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="badge">ChenYuluoyan Thin</div>
+      <h1>Particle stroke preview with opentype.js + WebGL</h1>
+      <p>Local font file served on port 48487 — tweak text, size, color, and watch the points dance.</p>
+    </header>
+
+    <section class="card">
+      <div class="control-row">
+        <div>
+          <label for="text-input">Text</label>
+          <input id="text-input" type="text" value="沉魚落雁 Stroke Me" autocomplete="off" />
+          <p class="hint">Type any string; opentype.js will convert it to path data.</p>
+        </div>
+      </div>
+
+      <div class="control-row control-row--split">
+        <div>
+          <label for="size-input">Font size <span id="size-value">140</span> px</label>
+          <input id="size-input" type="range" min="60" max="220" step="4" value="140" />
+        </div>
+        <div>
+          <label for="color-input">Stroke color</label>
+          <input id="color-input" type="color" value="#4de1c7" />
+        </div>
+        <div>
+          <label for="noise-input">Noise strength <span id="noise-value">1.0</span>x</label>
+          <input id="noise-input" type="range" min="0" max="3" step="0.05" value="1" />
+        </div>
+        <div>
+          <label for="density-input">Particle density <span id="density-value">1.00</span>x</label>
+          <input id="density-input" type="range" min="0.4" max="2.4" step="0.05" value="1" />
+        </div>
+      </div>
+
+      <div class="control-row control-row--split">
+        <div>
+          <label for="stroke-width-input">Stroke width <span id="stroke-width-value">3.0</span> px</label>
+          <input id="stroke-width-input" type="range" min="1" max="10" step="0.5" value="3" />
+        </div>
+        <div>
+          <label for="weight-input">Particle size <span id="weight-value">1.0</span>x</label>
+          <input id="weight-input" type="range" min="0.5" max="3" step="0.05" value="1" />
+        </div>
+        <div>
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input id="show-stroke" type="checkbox" checked />
+            Show SVG stroke
+          </label>
+        </div>
+        <div>
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input id="show-particles" type="checkbox" checked />
+            Enable particles
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="webgl-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-weight:700;margin-bottom:4px;">WebGL point-cloud stroke</div>
+          <div style="color:var(--muted);font-size:14px;">Gaussian noise animates particles while keeping the glyph centered.</div>
+        </div>
+        <div id="point-count">0 pts</div>
+      </div>
+      <canvas id="webgl" width="900" height="360"></canvas>
+      <div id="status">Loading font...</div>
+    </section>
+  </main>
+
+  <script>
+    const textInput = document.getElementById('text-input');
+    const sizeInput = document.getElementById('size-input');
+    const sizeValue = document.getElementById('size-value');
+    const colorInput = document.getElementById('color-input');
+    const noiseInput = document.getElementById('noise-input');
+    const noiseValue = document.getElementById('noise-value');
+    const densityInput = document.getElementById('density-input');
+    const densityValue = document.getElementById('density-value');
+    const weightInput = document.getElementById('weight-input');
+    const weightValue = document.getElementById('weight-value');
+    const strokeWidthInput = document.getElementById('stroke-width-input');
+    const strokeWidthValue = document.getElementById('stroke-width-value');
+    const showStroke = document.getElementById('show-stroke');
+    const showParticles = document.getElementById('show-particles');
+    const statusEl = document.getElementById('status');
+    const canvas = document.getElementById('webgl');
+    const pointCountEl = document.getElementById('point-count');
+
+    let font;
+    let gl;
+    let program;
+    let strokeProgram;
+    let buffer;
+    let strokeBuffer;
+    let pointCount = 0;
+    let strokeCount = 0;
+    const state = {
+      center: [0, 0],
+      scale: 0.01,
+      noiseAmp: 1.0,
+      userNoise: 1.0,
+      density: 1.0,
+      weight: 1.0,
+      strokeWidth: 3,
+      color: [0.302, 0.882, 0.780]
+    };
+
+    const updateSizeLabel = () => {
+      sizeValue.textContent = sizeInput.value;
+    };
+    const updateNoiseLabel = () => {
+      noiseValue.textContent = Number(noiseInput.value).toFixed(2);
+    };
+    const updateDensityLabel = () => {
+      densityValue.textContent = Number(densityInput.value).toFixed(2);
+    };
+    const updateWeightLabel = () => {
+      weightValue.textContent = Number(weightInput.value).toFixed(2);
+    };
+    const updateStrokeWidthLabel = () => {
+      strokeWidthValue.textContent = Number(strokeWidthInput.value).toFixed(1);
+    };
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    const sampleQuad = (p0, p1, p2, t) => {
+      const x = lerp(lerp(p0.x, p1.x, t), lerp(p1.x, p2.x, t), t);
+      const y = lerp(lerp(p0.y, p1.y, t), lerp(p1.y, p2.y, t), t);
+      return { x, y };
+    };
+
+    const sampleCubic = (p0, p1, p2, p3, t) => {
+      const a = lerp(p0.x, p1.x, t);
+      const b = lerp(p1.x, p2.x, t);
+      const c = lerp(p2.x, p3.x, t);
+      const d = lerp(a, b, t);
+      const e = lerp(b, c, t);
+      const x = lerp(d, e, t);
+      const aY = lerp(p0.y, p1.y, t);
+      const bY = lerp(p1.y, p2.y, t);
+      const cY = lerp(p2.y, p3.y, t);
+      const dY = lerp(aY, bY, t);
+      const eY = lerp(bY, cY, t);
+      const y = lerp(dY, eY, t);
+      return { x, y };
+    };
+
+    const flattenPathToSegments = (path, segLen = 4) => {
+      const segments = [];
+      let cursor = null;
+      let start = null;
+
+      const pushSegment = (from, to) => {
+        segments.push([{ x: from.x, y: from.y }, { x: to.x, y: to.y }]);
+      };
+
+      const addLine = (p0, p1) => {
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const dist = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.ceil(dist / segLen));
+        let prev = { ...p0 };
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const next = { x: lerp(p0.x, p1.x, t), y: lerp(p0.y, p1.y, t) };
+          pushSegment(prev, next);
+          prev = next;
+        }
+        return prev;
+      };
+
+      const addQuad = (p0, p1, p2) => {
+        const steps = Math.max(4, Math.ceil(Math.hypot(p2.x - p0.x, p2.y - p0.y) / segLen));
+        let prev = { ...p0 };
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const next = sampleQuad(p0, p1, p2, t);
+          pushSegment(prev, next);
+          prev = next;
+        }
+        return prev;
+      };
+
+      const addCubic = (p0, p1, p2, p3) => {
+        const steps = Math.max(6, Math.ceil(Math.hypot(p3.x - p0.x, p3.y - p0.y) / segLen));
+        let prev = { ...p0 };
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const next = sampleCubic(p0, p1, p2, p3, t);
+          pushSegment(prev, next);
+          prev = next;
+        }
+        return prev;
+      };
+
+      path.commands.forEach((cmd) => {
+        if (cmd.type === 'M') {
+          cursor = { x: cmd.x, y: cmd.y };
+          start = { ...cursor };
+        } else if (cmd.type === 'L') {
+          const next = { x: cmd.x, y: cmd.y };
+          cursor = addLine(cursor, next);
+        } else if (cmd.type === 'Q') {
+          const p1 = { x: cmd.x1, y: cmd.y1 };
+          const p2 = { x: cmd.x, y: cmd.y };
+          cursor = addQuad(cursor, p1, p2);
+        } else if (cmd.type === 'C') {
+          const p1 = { x: cmd.x1, y: cmd.y1 };
+          const p2 = { x: cmd.x2, y: cmd.y2 };
+          const p3 = { x: cmd.x, y: cmd.y };
+          cursor = addCubic(cursor, p1, p2, p3);
+        } else if (cmd.type === 'Z') {
+          if (cursor && start) {
+            cursor = addLine(cursor, start);
+          }
+        }
+      });
+
+      return segments;
+    };
+
+    const centerlinePoints = (segments, bbox, columns = 220) => {
+      const pts = [];
+      const width = bbox.x2 - bbox.x1;
+      const eps = 1e-4;
+      if (!segments.length || width <= 0) return pts;
+
+      for (let i = 0; i < columns; i++) {
+        const x = bbox.x1 + (width * i) / (columns - 1);
+        const ys = [];
+        for (const [a, b] of segments) {
+          const minX = Math.min(a.x, b.x) - eps;
+          const maxX = Math.max(a.x, b.x) + eps;
+          if (x < minX || x > maxX) continue;
+          if (Math.abs(a.x - b.x) < eps) {
+            if (Math.abs(x - a.x) < eps) {
+              ys.push(a.y, b.y);
+            }
+            continue;
+          }
+          const t = (x - a.x) / (b.x - a.x);
+          if (t < -eps || t > 1 + eps) continue;
+          const y = lerp(a.y, b.y, t);
+          ys.push(y);
+        }
+        ys.sort((a, b) => a - b);
+        for (let j = 0; j < ys.length - 1; j += 2) {
+          const y1 = ys[j];
+          const y2 = ys[j + 1];
+          const mid = (y1 + y2) * 0.5;
+          pts.push({ x, y: mid, seed: pts.length + 1.5 });
+        }
+      }
+      return pts;
+    };
+
+    const resizeCanvas = () => {
+      const ratio = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth * ratio;
+      const h = canvas.clientHeight * ratio;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      if (gl) gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    };
+
+    const createShader = (type, source) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
+
+    const createProgram = () => {
+      const vs = `
+        attribute vec2 position;
+        attribute float seed;
+        uniform float time;
+        uniform vec2 center;
+        uniform float scale;
+        uniform float noiseAmp;
+        uniform float pointSize;
+        varying float vAlpha;
+
+        float hash(float n) { return fract(sin(n) * 43758.5453); }
+
+        vec2 gaussian(float s) {
+          float r1 = max(hash(s + time * 0.61), 1e-4);
+          float r2 = hash(s * 1.91 + time * 0.37);
+          float mag = sqrt(-2.0 * log(r1));
+          float z0 = mag * cos(6.28318 * r2);
+          float z1 = mag * sin(6.28318 * r2);
+          return vec2(z0, z1);
+        }
+
+        void main() {
+          vec2 jitter = gaussian(seed) * noiseAmp;
+          vec2 rel = position + jitter - center;
+          rel.y *= -1.0;
+          gl_Position = vec4(rel * scale, 0.0, 1.0);
+          gl_PointSize = pointSize;
+          vAlpha = 0.6 + 0.2 * sin(seed * 1.3 + time * 0.8);
+        }
+      `;
+
+      const fs = `
+        precision mediump float;
+        uniform vec3 color;
+        varying float vAlpha;
+        void main() {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float dist = length(c);
+          float alpha = smoothstep(0.5, 0.25, dist) * vAlpha;
+          gl_FragColor = vec4(color, alpha);
+        }
+      `;
+
+      const vShader = createShader(gl.VERTEX_SHADER, vs);
+      const fShader = createShader(gl.FRAGMENT_SHADER, fs);
+      if (!vShader || !fShader) return null;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vShader);
+      gl.attachShader(prog, fShader);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(prog));
+        return null;
+      }
+      return prog;
+    };
+
+    const createStrokeProgram = () => {
+      const vs = `
+        attribute vec2 position;
+        uniform vec2 center;
+        uniform float scale;
+        void main() {
+          vec2 rel = position - center;
+          rel.y *= -1.0;
+          gl_Position = vec4(rel * scale, 0.0, 1.0);
+        }
+      `;
+      const fs = `
+        precision mediump float;
+        uniform vec3 color;
+        void main() {
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `;
+      const vShader = createShader(gl.VERTEX_SHADER, vs);
+      const fShader = createShader(gl.FRAGMENT_SHADER, fs);
+      if (!vShader || !fShader) return null;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vShader);
+      gl.attachShader(prog, fShader);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(prog));
+        return null;
+      }
+      return prog;
+    };
+
+    const setColor = (hex) => {
+      const v = hex.replace('#', '');
+      const r = parseInt(v.slice(0, 2), 16) / 255;
+      const g = parseInt(v.slice(2, 4), 16) / 255;
+      const b = parseInt(v.slice(4, 6), 16) / 255;
+      state.color = [r, g, b];
+    };
+
+    const applySettings = (cfg) => {
+      const assignRange = (el, spec) => {
+        if (!spec) return;
+        if (spec.min !== undefined) el.min = spec.min;
+        if (spec.max !== undefined) el.max = spec.max;
+        if (spec.step !== undefined) el.step = spec.step;
+        if (spec.default !== undefined) el.value = spec.default;
+      };
+
+      if (cfg.text && cfg.text.default !== undefined) {
+        textInput.value = cfg.text.default;
+      }
+      assignRange(sizeInput, cfg.fontSize);
+      assignRange(noiseInput, cfg.noiseStrength);
+      assignRange(densityInput, cfg.particleDensity);
+      assignRange(weightInput, cfg.particleSize);
+      assignRange(strokeWidthInput, cfg.strokeWidth);
+
+      if (cfg.strokeColor && cfg.strokeColor.default) {
+        colorInput.value = cfg.strokeColor.default;
+        setColor(colorInput.value);
+      }
+      if (cfg.showStroke && cfg.showStroke.default !== undefined) {
+        showStroke.checked = cfg.showStroke.default;
+      }
+      if (cfg.showParticles && cfg.showParticles.default !== undefined) {
+        showParticles.checked = cfg.showParticles.default;
+      }
+
+      // Sync state from inputs.
+      state.userNoise = Number(noiseInput.value);
+      state.density = Number(densityInput.value);
+      state.weight = Number(weightInput.value);
+      state.strokeWidth = Number(strokeWidthInput.value);
+
+      updateSizeLabel();
+      updateNoiseLabel();
+      updateDensityLabel();
+      updateWeightLabel();
+      updateStrokeWidthLabel();
+    };
+
+    const updateGeometry = () => {
+      if (!font || !gl) return;
+      const text = textInput.value.trim() || ' ';
+      const fontSize = Number(sizeInput.value);
+      const y = fontSize + 80;
+      const path = font.getPath(text, 40, y, fontSize);
+      if (!path.commands.length) {
+        pointCount = 0;
+        pointCountEl.textContent = '0 pts';
+        svg.innerHTML = '';
+        return;
+      }
+      const bbox = path.getBoundingBox();
+      const segments = flattenPathToSegments(path, 4);
+      const columnCount = Math.max(40, Math.round(240 * state.density));
+      let pts = centerlinePoints(segments, bbox, columnCount);
+      if (!pts.length) {
+        // Fallback to outline sampling if centerline fails (e.g., degenerate shape).
+        pts = segments.map(([a], idx) => ({ x: a.x, y: a.y, seed: idx + 1.5 }));
+      }
+      const strokeVerts = [];
+      const pixelWidth = state.strokeWidth * (window.devicePixelRatio || 1);
+      // Convert desired pixel thickness into font units using current scale.
+      const glyphPerPixel = 1 / (state.scale * Math.min(canvas.width, canvas.height) * 0.5);
+      const half = pixelWidth * glyphPerPixel;
+      for (let i = 0; i < segments.length; i++) {
+        const [a, b] = segments[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-3) continue;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const ax1 = a.x + nx * half;
+        const ay1 = a.y + ny * half;
+        const ax2 = a.x - nx * half;
+        const ay2 = a.y - ny * half;
+        const bx1 = b.x + nx * half;
+        const by1 = b.y + ny * half;
+        const bx2 = b.x - nx * half;
+        const by2 = b.y - ny * half;
+        // Two triangles per segment.
+        strokeVerts.push(
+          ax1, ay1,
+          ax2, ay2,
+          bx1, by1,
+          ax2, ay2,
+          bx2, by2,
+          bx1, by1
+        );
+      }
+      const width = bbox.x2 - bbox.x1;
+      const height = bbox.y2 - bbox.y1;
+      const center = [bbox.x1 + width / 2, bbox.y1 + height / 2];
+      const maxDim = Math.max(width, height, 1);
+      const normDim = maxDim / fontSize; // size-normalized extent
+      const BASE_SIZE = 140;
+      state.center = center;
+      state.scale = 1.8 / (normDim * BASE_SIZE);
+      state.noiseAmp = Math.max(0.8, maxDim * 0.012) * state.userNoise;
+      pointCount = pts.length;
+      pointCountEl.textContent = `${pointCount} pts`;
+
+      const data = new Float32Array(pointCount * 3);
+      for (let i = 0; i < pts.length; i++) {
+        data[i * 3] = pts[i].x;
+        data[i * 3 + 1] = pts[i].y;
+        data[i * 3 + 2] = pts[i].seed;
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, strokeBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(strokeVerts), gl.STATIC_DRAW);
+      strokeCount = strokeVerts.length / 2;
+
+    };
+
+    const draw = (now) => {
+      if (!gl || !program) {
+        requestAnimationFrame(draw);
+        return;
+      }
+      const t = now * 0.001;
+      gl.clearColor(0.02, 0.03, 0.08, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (showStroke.checked && strokeCount > 0) {
+        gl.useProgram(strokeProgram);
+        const posLoc = gl.getAttribLocation(strokeProgram, 'position');
+        gl.bindBuffer(gl.ARRAY_BUFFER, strokeBuffer);
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(gl.getUniformLocation(strokeProgram, 'center'), state.center[0], state.center[1]);
+        gl.uniform1f(gl.getUniformLocation(strokeProgram, 'scale'), state.scale);
+        gl.uniform3f(gl.getUniformLocation(strokeProgram, 'color'), state.color[0], state.color[1], state.color[2]);
+        gl.drawArrays(gl.TRIANGLES, 0, strokeCount);
+      }
+      if (showParticles.checked && pointCount > 0) {
+        gl.useProgram(program);
+        const posLoc = gl.getAttribLocation(program, 'position');
+        const seedLoc = gl.getAttribLocation(program, 'seed');
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 12, 0);
+        gl.enableVertexAttribArray(seedLoc);
+        gl.vertexAttribPointer(seedLoc, 1, gl.FLOAT, false, 12, 8);
+
+        gl.uniform1f(gl.getUniformLocation(program, 'time'), t);
+        gl.uniform2f(gl.getUniformLocation(program, 'center'), state.center[0], state.center[1]);
+        gl.uniform1f(gl.getUniformLocation(program, 'scale'), state.scale);
+        const amp = state.noiseAmp * (0.65 + 0.35 * Math.sin(t * 0.5));
+        gl.uniform1f(gl.getUniformLocation(program, 'noiseAmp'), amp);
+        gl.uniform1f(gl.getUniformLocation(program, 'pointSize'), 3.2 * state.weight * (window.devicePixelRatio || 1));
+        gl.uniform3f(gl.getUniformLocation(program, 'color'), state.color[0], state.color[1], state.color[2]);
+
+        gl.drawArrays(gl.POINTS, 0, pointCount);
+      }
+      requestAnimationFrame(draw);
+    };
+
+    const initGl = () => {
+      gl = canvas.getContext('webgl');
+      if (!gl) {
+        statusEl.textContent = 'WebGL not supported by this browser.';
+        return;
+      }
+      resizeCanvas();
+      program = createProgram();
+      if (!program) {
+        statusEl.textContent = 'Failed to build WebGL program.';
+        return;
+      }
+      strokeProgram = createStrokeProgram();
+      if (!strokeProgram) {
+        statusEl.textContent = 'Failed to build stroke program.';
+        return;
+      }
+      buffer = gl.createBuffer();
+      strokeBuffer = gl.createBuffer();
+      requestAnimationFrame(draw);
+    };
+
+    textInput.addEventListener('input', updateGeometry);
+    sizeInput.addEventListener('input', () => {
+      updateSizeLabel();
+      updateGeometry();
+    });
+    colorInput.addEventListener('input', () => {
+      setColor(colorInput.value);
+      updateGeometry();
+    });
+    noiseInput.addEventListener('input', () => {
+      state.userNoise = Number(noiseInput.value);
+      updateNoiseLabel();
+      updateGeometry();
+    });
+    densityInput.addEventListener('input', () => {
+      state.density = Number(densityInput.value);
+      updateDensityLabel();
+      updateGeometry();
+    });
+    weightInput.addEventListener('input', () => {
+      state.weight = Number(weightInput.value);
+      updateWeightLabel();
+    });
+    strokeWidthInput.addEventListener('input', () => {
+      state.strokeWidth = Number(strokeWidthInput.value);
+      updateStrokeWidthLabel();
+      updateGeometry();
+    });
+    showStroke.addEventListener('change', () => {
+      updateGeometry();
+    });
+    showParticles.addEventListener('change', () => {
+      updateGeometry();
+    });
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+    });
+
+    const loadSettings = async () => {
+      try {
+        const res = await fetch('settings.json', { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cfg = await res.json();
+        applySettings(cfg);
+      } catch (e) {
+        // Fallback to existing defaults if settings.json missing.
+        applySettings({});
+      }
+    };
+
+    loadSettings().then(() => {
+      setColor(colorInput.value);
+      updateSizeLabel();
+      updateNoiseLabel();
+      updateDensityLabel();
+      updateWeightLabel();
+      updateStrokeWidthLabel();
+
+      opentype.load('fonts/ChenYuluoyan-2.0-Thin.ttf', (err, loadedFont) => {
+        if (err) {
+          statusEl.textContent = 'Failed to load font — check console.';
+          console.error(err);
+          return;
+        }
+        font = loadedFont;
+        statusEl.textContent = 'Font loaded. Animating particles...';
+        initGl();
+        updateGeometry();
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "note3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local demo serving the ChenYuluoyan Thin font with opentype.js.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
